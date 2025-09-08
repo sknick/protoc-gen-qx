@@ -312,7 +312,7 @@ const genTypeClass = (messageType, s, proto, relNamespace) => {
           } else {
             propertyDefinition.deserializer.push(`case ${prop.number}:
             value = reader.readPacked${propertyDefinition.type.pbType}()${lineEnd}
-            msg.get${camelCaseProp}().replace(value)${lineEnd}
+            msg.set${camelCaseProp}(value)${lineEnd}
             break${lineEnd}`)
           }
         } else {
