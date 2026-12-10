@@ -5,7 +5,6 @@ const webpack = require('webpack')
 const MemoryFileSystem = require('memfs')
 const fs = require('fs')
 const path = require('path')
-const mkdirp = require("mkdirp")
 const config = require('./config')
 const {CodeGeneratorRequest, CodeGeneratorResponse, CodeGeneratorResponseError} = require('protoc-plugin')
 const baseNamespace = config.get('baseNamespace')
@@ -232,7 +231,9 @@ CodeGeneratorRequest()
             if (stats.compilation.assets[config.output.filename]) {
               files.push({
                 name: `${sourceDir}/resource/${baseNamespace}/${config.output.filename}`,
-                content: stats.compilation.assets[config.output.filename].source()
+                content: compiler.outputFileSystem.readFileSync(
+                  path.join(config.output.path, config.output.filename)
+                ).toString()
               })
             } else if (stats.compilation.errors.length > 0) {
               reject(new Error(stats.compilation.errors[0]));
