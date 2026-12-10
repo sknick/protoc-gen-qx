@@ -37,7 +37,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "protoc": "protoc -Iprotos --js_out=import_style=commonjs,binary:. extensions.proto"
   },
-  "version": "0.26.1",
+  "version": "0.26.2",
   "devDependencies": {
     "webpack-cli": "^6.0.1"
   }
