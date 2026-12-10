@@ -43,11 +43,14 @@ config.json.
 ## Notes
 
 The generated code has two dependencies, which are both automatically loaded in the defer method
-of the BaseMessage class in the generated code. As both libraries do not provide as browser-ready,
-this plugin uses webpack to convert them.
+of the BaseMessage class in the generated code. The dependencies are bundled with webpack into
+browser-ready resources.
+
+The gRPC-Web runtime is transpiled to an older ECMAScript target during
+bundling so it can be consumed by Qooxdoo builds with older JavaScript parsers.
 
 1. google-protobuf (<https://www.npmjs.com/package/google-protobuf>)
-2. gRPC Web implementation by improbable (<https://www.npmjs.com/package/grpc-web-client)>
+2. Official gRPC-Web implementation (<https://www.npmjs.com/package/grpc-web>)
 
 These dependencies are automatically loaded using the DynamicScriptLoader in the proto.core.BaseMessage classes defer method
 (you can turn off this behaviour by an config option).

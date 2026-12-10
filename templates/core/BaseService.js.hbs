@@ -14,6 +14,8 @@ qx.Class.define('{{baseNamespace}}.core.BaseService', {
     this.base(arguments){{lineEnd}}
     this.setUrl(url){{lineEnd}}
 
+    this.__grpcClient = new grpc.GrpcWebClientBase({format: 'text'}){{lineEnd}}
+
     if (metadata) {
       this.setMetadata(metadata){{lineEnd}}
     }
@@ -97,6 +99,7 @@ qx.Class.define('{{baseNamespace}}.core.BaseService', {
   */
   members: {
     __metadata: null,
+    __grpcClient: null,
     __postRpcHooks: null,
 
     addPostRpcHook: function (rpcMethod, callback, context) {
@@ -109,22 +112,37 @@ qx.Class.define('{{baseNamespace}}.core.BaseService', {
 
     _applyMetadata: function (value) {
       if (value) {
-        this.__metadata = new grpc.Metadata(value){{lineEnd}}
+        this.__metadata = value{{lineEnd}}
       } else {
         this.__metadata = null{{lineEnd}}
       }
     },
 
+    __getMethodDescriptor: function (serviceDefinition) {
+      var methodType = serviceDefinition.responseStream
+        ? grpc.MethodType.SERVER_STREAMING
+        : grpc.MethodType.UNARY{{lineEnd}}
+      var methodName = '/' + serviceDefinition.serviceName + '/' + serviceDefinition.methodName{{lineEnd}}
+      return new grpc.MethodDescriptor(
+        methodName,
+        methodType,
+        serviceDefinition.requestType,
+        serviceDefinition.responseType,
+        function (request) {
+          return request.serializeBinary(){{lineEnd}}
+        },
+        function (bytes) {
+          return serviceDefinition.responseType.deserializeBinary(bytes){{lineEnd}}
+        }
+      ){{lineEnd}}
+    },
+
     _call: function (payload, serviceDefinition) {
       var args = qx.lang.Array.fromArguments(arguments, 2){{lineEnd}}
-      var config = {
-        request: payload,
-        host: this.getUrl(),
-        metadata: this.__metadata
-        // debug: qx.core.Environment.get('qx.debug')
-      }{{lineEnd}}
       var context = this{{lineEnd}}
       var self = this{{lineEnd}}
+      var methodDescriptor = this.__getMethodDescriptor(serviceDefinition){{lineEnd}}
+      var methodPath = this.getUrl() + '/' + serviceDefinition.serviceName + '/' + serviceDefinition.methodName{{lineEnd}}
       if (typeof args[args.length - 1] === 'object') {
         context = args.pop(){{lineEnd}}
       }
@@ -138,7 +156,7 @@ qx.Class.define('{{baseNamespace}}.core.BaseService', {
           } else {
             throw new Error('no callback defined'){{lineEnd}}
           }
-          if (config.request === callback) {
+          if (payload === callback) {
             throw new Error('no payload defined'){{lineEnd}}
           }
           var onMessageCallback = callback.bind(context){{lineEnd}}
@@ -154,59 +172,63 @@ qx.Class.define('{{baseNamespace}}.core.BaseService', {
             self.fireDataEvent('beforeCall', serviceDefinition){{lineEnd}}
           }
 
-          grpc.invoke(serviceDefinition, Object.assign(config, {
-            onMessage: onMessageCallback,
-            onEnd: function (code, message, trailers) {
-              if (code !== grpc.Code.OK) {
-                if (!serviceDefinition.quiet) {
-                  self.fireDataEvent('afterCall', serviceDefinition){{lineEnd}}
-                }
-
-                var errorHandler = {{baseNamespace}}.core.BaseService.getErrorHandler(code){{lineEnd}}
-                if (errorHandler) {
-                  errorHandler.callback.call(errorHandler.context, code, message){{lineEnd}}
-                  reject(){{lineEnd}}
-                } else {
-                  reject(new proto.core.Error(message, code)){{lineEnd}}
-                }
-              }
-              else {
-                resolve(message){{lineEnd}}
-              }
-            },
-            debug: {{debugInvoke}}
-          })){{lineEnd}}
+          var stream = self.__grpcClient.serverStreaming(
+            methodPath,
+            payload,
+            self.__metadata || {},
+            methodDescriptor
+          ){{lineEnd}}
+          stream.on('data', onMessageCallback){{lineEnd}}
+          stream.on('error', function (error) {
+            if (!serviceDefinition.quiet) {
+              self.fireDataEvent('afterCall', serviceDefinition){{lineEnd}}
+            }
+            var errorHandler = {{baseNamespace}}.core.BaseService.getErrorHandler(error.code){{lineEnd}}
+            if (errorHandler) {
+              errorHandler.callback.call(errorHandler.context, error.code, error.message){{lineEnd}}
+              reject(){{lineEnd}}
+            } else {
+              reject(new proto.core.Error(error.message, error.code)){{lineEnd}}
+            }
+          }){{lineEnd}}
+          stream.on('end', function () {
+            if (!serviceDefinition.quiet) {
+              self.fireDataEvent('afterCall', serviceDefinition){{lineEnd}}
+            }
+            resolve(){{lineEnd}}
+          }){{lineEnd}}
         }
         else {
           if (!serviceDefinition.quiet) {
             self.fireDataEvent('beforeCall', serviceDefinition){{lineEnd}}
           }
 
-          grpc.unary(serviceDefinition, Object.assign(config, {
-            onEnd: function (res) {
-              if (!serviceDefinition.quiet) {
-                self.fireDataEvent('afterCall', serviceDefinition){{lineEnd}}
-              }
-
-              if (res.status !== grpc.Code.OK) {
-                var errorHandler = {{baseNamespace}}.core.BaseService.getErrorHandler(res.status){{lineEnd}}
-                if (errorHandler) {
-                  errorHandler.callback.call(errorHandler.context, res.status, res.statusMessage){{lineEnd}}
-                  reject(){{lineEnd}}
-                } else {
-                  reject(new proto.core.Error(res.statusMessage, res.status)){{lineEnd}}
-                }
-              }
-              else {
-                if (self.__postRpcHooks.hasOwnProperty(serviceDefinition.methodName)) {
-                  var entry = self.__postRpcHooks[serviceDefinition.methodName]{{lineEnd}}
-                  res.message = entry[0].call(entry[1], res.message){{lineEnd}}
-                }
-                resolve(res.message){{lineEnd}}
-              }
-            },
-            debug: {{debugUnary}}
-          })){{lineEnd}}
+          self.__grpcClient.unaryCall(
+            methodPath,
+            payload,
+            self.__metadata || {},
+            methodDescriptor
+          ).then(function (message) {
+            if (!serviceDefinition.quiet) {
+              self.fireDataEvent('afterCall', serviceDefinition){{lineEnd}}
+            }
+            if (self.__postRpcHooks.hasOwnProperty(serviceDefinition.methodName)) {
+              var entry = self.__postRpcHooks[serviceDefinition.methodName]{{lineEnd}}
+              message = entry[0].call(entry[1], message){{lineEnd}}
+            }
+            resolve(message){{lineEnd}}
+          }).catch(function (error) {
+            if (!serviceDefinition.quiet) {
+              self.fireDataEvent('afterCall', serviceDefinition){{lineEnd}}
+            }
+            var errorHandler = {{baseNamespace}}.core.BaseService.getErrorHandler(error.code){{lineEnd}}
+            if (errorHandler) {
+              errorHandler.callback.call(errorHandler.context, error.code, error.message){{lineEnd}}
+              reject(){{lineEnd}}
+            } else {
+              reject(new proto.core.Error(error.message, error.code)){{lineEnd}}
+            }
+          }){{lineEnd}}
         }
       }, context){{lineEnd}}
     }

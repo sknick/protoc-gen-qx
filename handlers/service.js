@@ -36,6 +36,7 @@ ${paramComments.join('\n')}
       qx.core.Assert.assertInstance(payload, ${baseNamespace}${rpc.inputType})
       return this._call(payload, {
         methodName: '${rpc.name}',
+        serviceName: '${proto.pb_package ? `${proto.pb_package}.` : ''}${service.name}',
         service: this,
         requestStream: ${rpc.clientStreaming},
         responseStream: ${rpc.serverStreaming},
